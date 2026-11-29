@@ -24,3 +24,7 @@ results/*
 !results/figures/
 results/figures/*
 !results/figures/phase2_*
+
+# final build: run logs and evidence zips stay local
+logs/
+results/phase2/report_pack_*.zip

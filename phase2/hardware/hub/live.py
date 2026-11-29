@@ -13,6 +13,8 @@ Live from the ESP32:
     python -m phase2.hardware.hub.live --port /dev/ttyUSB0 --session S01          (Pi)
 Run the recording protocol at the same time (prompts + LED changes):
     python -m phase2.hardware.hub.live --port /dev/ttyUSB0 --session S01 --protocol
+Keep the signed lines too (needed by the security test, tamper_test.py):
+    python -m phase2.hardware.hub.live --port /dev/ttyUSB0 --session S01 --protocol --raw
 Replay a file (no hardware):
     python -m phase2.hardware.hub.live --replay data/sessions/sim_packets.txt --session SIM
 """
@@ -34,6 +36,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--port"); ap.add_argument("--replay"); ap.add_argument("--session", default="S00")
 ap.add_argument("--protocol", action="store_true", help="run the recording protocol (needs --port)")
 ap.add_argument("--no-window", action="store_true", help="do not store the raw windows in the log")
+ap.add_argument("--raw", action="store_true", help="also keep every signed line exactly as received "
+                "(data/sessions/<SESSION>_raw.txt), for the security test")
 a = ap.parse_args()
 
 # ---- the pieces handed over by the three software owners (each one optional, so the
@@ -60,6 +64,7 @@ ver = Verifier(load_key())
 log_path = os.path.join(ensure_dir("data/sessions"), f"{a.session}.jsonl")
 log = open(log_path, "a")
 ser = None
+raw_log = open(os.path.join("data/sessions", f"{a.session}_raw.txt"), "a") if a.raw else None
 lock = threading.Lock()
 status_path = os.path.join("data/sessions", f"{a.session}_status.json")
 _last_status = [0.0]
@@ -104,7 +109,10 @@ def run_protocol(t0):
 def keyboard_commands():
     """Type L<0-255> + Enter to set the LED (demo: L5 = weak sensor, L31 = normal), R to recalibrate."""
     while True:
-        s = input().strip().upper()
+        try:
+            s = input().strip().upper()
+        except EOFError:                                   # no keyboard (started as a service)
+            return
         if s[:1] in ("L", "R") and ser is not None:
             with lock:
                 ser.write((s + "\n").encode())
@@ -132,6 +140,8 @@ def lines():
 n_ok = n_agree = 0
 try:
     for line in lines():
+        if raw_log is not None and line.strip():
+            raw_log.write(line.strip() + "\n"); raw_log.flush()
         if not line.strip().startswith("{"):
             if line.strip():
                 print("node says:", line.strip())
@@ -178,6 +188,8 @@ except KeyboardInterrupt:
     pass
 finally:
     log.close()
+    if raw_log is not None:
+        raw_log.close()
     try:
         write_status("stopped")
     except Exception:                                      # noqa: BLE001

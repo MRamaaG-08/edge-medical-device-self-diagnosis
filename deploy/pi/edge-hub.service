@@ -1,0 +1,19 @@
+# Appliance mode: the hub and dashboard start by themselves when the Pi boots.
+# Install:   sudo cp deploy/pi/edge-hub.service /etc/systemd/system/
+#            sudo systemctl daemon-reload && sudo systemctl enable --now edge-hub
+# Stop it before running sessions by hand:   sudo systemctl stop edge-hub
+# Remove:    sudo systemctl disable --now edge-hub
+[Unit]
+Description=Edge medical self-diagnosis hub (ESP32 -> trust gate -> dashboard)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi4b
+WorkingDirectory=/home/pi4b/edge-medical-device-self-diagnosis
+ExecStart=/bin/bash /home/pi4b/edge-medical-device-self-diagnosis/deploy/pi/appliance.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
